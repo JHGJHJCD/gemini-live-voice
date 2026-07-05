@@ -33,13 +33,18 @@
 - הגדרות/סודות ב-gitignore: `api_key.txt`, `settings.json` — אל תדרוס אותם.
 - רשת מאחורי נטפרי: משתמשים ב-`truststore` (SSL של Windows) — כבר מטופל ב-`updater.py` וב-`voice_engine.py`.
 
-## עדכון תוכנה (הפיצ'ר החדש)
-- כפתור 🔄 בשורת הכותרת. גרסה נוכחית ב-`config.APP_VERSION`.
-- **חסר להפעלה:** מלא `config.GITHUB_REPO = "owner/repo"` אחרי העלאה ל-GitHub,
-  ובכל שחרור: העלה `APP_VERSION` + פרסם Release עם tag (למשל `v1.1.0`).
+## עדכון תוכנה (אוטומטי)
+- **מאגר:** `JHGJHJCD/gemini-live-voice` (ציבורי) — https://github.com/JHGJHJCD/gemini-live-voice
+- בדיקה **אוטומטית בהפעלה** (שקטה): `QTimer.singleShot` → `check_updates(silent=True)`.
+  מציע התקנה רק אם יש גרסה חדשה; מעודכן/כשל רשת = שקט. כפתור 🔄 = בדיקה ידנית.
+- גרסה נוכחית ב-`config.APP_VERSION`. `config.GITHUB_REPO` כבר מלא.
 - `updater.py` מעדכן רק סיומות `.py/.txt/.md/.bat` בשורש, מדלג על הקבצים המוגנים,
-  ומגבה ל-`backup_update_N/`.
+  ומגבה ל-`backup_update_N/`. משתמש ב-urllib + truststore (בלי טוקן → מאגר חייב ציבורי).
+- **בכל שחרור גרסה:** העלה `APP_VERSION` ב-`config.py`, `git push`,
+  ו-`gh release create vX.Y.Z` עם tag תואם. האפליקציה משווה מול ה-tag של ה-Release האחרון.
 
 ## שחרור GitHub
+- gh מחובר (חשבון `JHGJHJCD`). remote `origin` = המאגר לעיל, branch `main`.
+- `.claude/` ב-gitignore (לא מתפרסם).
 - הודעת commit מסתיימת ב-`Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>`.
 - commit/push/release רק כשמבקשים.
