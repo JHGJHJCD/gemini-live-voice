@@ -23,6 +23,17 @@ voice_app.py
 import os
 import sys
 import threading
+import webbrowser
+
+
+def app_dir() -> str:
+    """
+    תיקיית הבסיס של האפליקציה. ב-exe קפוא (PyInstaller) זו התיקייה של ה-exe,
+    לא תיקיית החילוץ הזמנית — כדי ש-api_key.txt/settings.json יימצאו ליד ה-exe.
+    """
+    if getattr(sys, "frozen", False):
+        return os.path.dirname(sys.executable)
+    return os.path.dirname(os.path.abspath(__file__))
 
 from PyQt6.QtCore import Qt, pyqtSignal, QObject, QTimer
 from PyQt6.QtGui import QFont, QPixmap, QShortcut, QKeySequence
@@ -642,13 +653,22 @@ class VoiceApp(QMainWindow):
             body += f"מה חדש:\n{notes}\n\n"
         body += "להוריד ולהתקין עכשיו? (הקבצים הקיימים יגובו)"
 
+        # ב-exe קפוא אי אפשר להחליף קבצי .py — פותחים את דף ההורדה במקום
+        frozen = getattr(sys, "frozen", False)
+        if frozen:
+            body += "\n\n(לחיצה על 'כן' תפתח את דף ההורדה בדפדפן)"
+
         answer = QMessageBox.question(
             self, "נמצא עדכון", body,
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
         if answer == QMessageBox.StandardButton.Yes:
-            self._install_update(info)
+            if frozen:
+                url = info.get("url") or f"https://github.com/{config.GITHUB_REPO}/releases/latest"
+                webbrowser.open(url)
+            else:
+                self._install_update(info)
 
     def _install_update(self, info: dict):
         self._update_busy = True
@@ -923,7 +943,7 @@ def get_api_key() -> str:
     key = os.getenv("GEMINI_API_KEY")
     if key:
         return key
-    key_file = os.path.join(os.path.dirname(__file__), "api_key.txt")
+    key_file = os.path.join(app_dir(), "api_key.txt")
     if os.path.exists(key_file):
         with open(key_file, encoding="utf-8") as f:
             return f.read().strip()

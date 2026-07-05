@@ -25,6 +25,19 @@
 | `updater.py` | עדכון תוכנה מ-GitHub Releases (בדיקה/הורדה/התקנה + גיבוי) |
 | `app.py` | גרסת טקסט/צ'אט ישנה (לא ה-GUI הקולי) |
 
+## בנייה להפצה (exe)
+- כלי: PyInstaller (מותקן ב-Python313). פקודה:
+  ```
+  python -m PyInstaller --noconfirm --clean --onefile --windowed --name GeminiVoice \
+    --collect-all qt_material --collect-all sounddevice --collect-submodules google.genai voice_app.py
+  ```
+- תוצר: `dist/GeminiVoice.exe` (~104MB, onefile windowed). `build/ dist/ *.spec` ב-gitignore.
+- **frozen-aware:** `app_dir()` ב-`voice_app.py` וב-`config.py` — ב-exe מחזיר את תיקיית ה-exe
+  (לא `_MEIPASS`), כדי ש-`api_key.txt`/`settings.json` יימצאו/יישמרו ליד ה-exe.
+- **עדכון ב-exe:** אי אפשר להחליף `.py` בקובץ קפוא — `_on_update_found` פותח את דף ההורדה
+  בדפדפן במקום להתקין (המסלול של `updater.download_and_install` הוא רק להרצה מקוד מקור).
+- הפצה: `gh release upload vX.Y.Z dist/GeminiVoice.exe --clobber`.
+
 ## מוסכמות
 - **עברית** בכל התגובות, הכותרות, ה-tooltips וההודעות למשתמש. RTL.
 - עיצוב: `Palette` ב-`voice_app.py`; צבע הדגשה מגיע מה-theme הנבחר (`config.THEMES`).
