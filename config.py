@@ -27,7 +27,7 @@ def app_dir() -> str:
 # גרסה + מאגר GitHub לעדכוני תוכנה
 # ---------------------------------------------------------------------- #
 # הגרסה הנוכחית של האפליקציה. מושווית מול ה-tag של ה-Release האחרון ב-GitHub.
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.2.0"
 
 # מאגר ה-GitHub בפורמט "owner/repo" — משמש לעדכון תוכנה אוטומטי.
 GITHUB_REPO = "JHGJHJCD/gemini-live-voice"
@@ -42,22 +42,23 @@ class Voice:
     api_name: str       # שם הקול שנשלח ל-Gemini
     description: str    # תיאור קצר של אופי הקול
     gender: str         # "f" / "m"
+    emoji: str = "🎙"    # סמלון ייחודי לתצוגה ליד הקול
 
 
 # רשימה מובחרת של קולות. כולם נבדקו ועובדים עם עברית.
 VOICES: list[Voice] = [
     # קולות נשיים
-    Voice("נועה",   "Aoede",   "קלילה ונעימה",   "f"),
-    Voice("מאיה",   "Kore",    "ברורה ותקיפה",   "f"),
-    Voice("יעל",    "Leda",    "צעירה ורעננה",   "f"),
-    Voice("תמר",    "Sulafat", "חמה ונינוחה",    "f"),
-    Voice("ליאת",   "Achernar","רכה ועדינה",     "f"),
+    Voice("נועה",   "Aoede",   "קלילה ונעימה",   "f", "🌸"),
+    Voice("מאיה",   "Kore",    "ברורה ותקיפה",   "f", "💎"),
+    Voice("יעל",    "Leda",    "צעירה ורעננה",   "f", "🌿"),
+    Voice("תמר",    "Sulafat", "חמה ונינוחה",    "f", "🌻"),
+    Voice("ליאת",   "Achernar","רכה ועדינה",     "f", "🕊️"),
     # קולות גבריים
-    Voice("איתי",   "Puck",    "אנרגטי ושמח",    "m"),
-    Voice("דניאל",  "Charon",  "ענייני ורגוע",   "m"),
-    Voice("אורי",   "Orus",    "תקיף ובטוח",     "m"),
-    Voice("יונתן",  "Algieba", "חלק ונעים",      "m"),
-    Voice("נועם",   "Achird",  "ידידותי וחביב",  "m"),
+    Voice("איתי",   "Puck",    "אנרגטי ושמח",    "m", "⚡"),
+    Voice("דניאל",  "Charon",  "ענייני ורגוע",   "m", "🎯"),
+    Voice("אורי",   "Orus",    "תקיף ובטוח",     "m", "🛡️"),
+    Voice("יונתן",  "Algieba", "חלק ונעים",      "m", "🎵"),
+    Voice("נועם",   "Achird",  "ידידותי וחביב",  "m", "🤝"),
 ]
 
 DEFAULT_VOICE_API = "Aoede"   # ברירת מחדל - נועה
@@ -204,6 +205,55 @@ def list_output_devices() -> list[AudioDevice]:
 # ---------------------------------------------------------------------- #
 SETTINGS_FILE = os.path.join(app_dir(), "settings.json")
 
+# ---------------------------------------------------------------------- #
+# אנשי קשר לאימייל — שם → כתובת. נשמר בקובץ נפרד (contacts.json).
+# ---------------------------------------------------------------------- #
+CONTACTS_FILE = os.path.join(app_dir(), "contacts.json")
+
+
+def load_contacts() -> dict:
+    """מחזיר מיפוי {שם: כתובת מייל}."""
+    try:
+        with open(CONTACTS_FILE, encoding="utf-8") as f:
+            data = json.load(f)
+        return {str(k).strip(): str(v).strip() for k, v in data.items() if k and v}
+    except Exception:
+        return {}
+
+
+def save_contacts(contacts: dict) -> None:
+    try:
+        with open(CONTACTS_FILE, "w", encoding="utf-8") as f:
+            json.dump(contacts, f, ensure_ascii=False, indent=2)
+    except Exception:
+        pass
+
+
+def contacts_to_text(contacts: dict) -> str:
+    """מיפוי → טקסט לעריכה, שורה לכל איש קשר: 'שם = כתובת'."""
+    return "\n".join(f"{name} = {email}" for name, email in contacts.items())
+
+
+def contacts_from_text(text: str) -> dict:
+    """מנתח טקסט עריכה חזרה למיפוי. מזהה את המייל לפי '@' בכל שורה."""
+    result: dict = {}
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or "@" not in line:
+            continue
+        # מפרידים על '=' או ':'; אם אין — המילה עם '@' היא הכתובת
+        sep = "=" if "=" in line else (":" if ":" in line else None)
+        if sep:
+            name, _, email = line.partition(sep)
+            name, email = name.strip(), email.strip()
+        else:
+            parts = line.split()
+            email = next((p for p in parts if "@" in p), "")
+            name = line.replace(email, "").strip()
+        if name and "@" in email:
+            result[name] = email
+    return result
+
 
 @dataclass
 class Settings:
@@ -212,6 +262,11 @@ class Settings:
     output_device: int | None = None
     system_instruction: str = DEFAULT_INSTRUCTION
     theme: str = DEFAULT_THEME
+    web_search: bool = False            # חיפוש באינטרנט (Google Search)
+    echo_suppress: bool = True          # מניעת הד — לא לשלוח מיקרופון בזמן דיבור הבוט
+    gmail_address: str = ""             # כתובת Gmail לשליחת אימיילים (מסלול SMTP)
+    gmail_app_password: str = ""        # סיסמת אפליקציה של Gmail (מסלול SMTP)
+    use_google: bool = True             # להשתמש בחשבון Google המחובר (אם קיים)
 
     def save(self):
         try:
@@ -222,6 +277,11 @@ class Settings:
                     "output_device": self.output_device,
                     "system_instruction": self.system_instruction,
                     "theme": self.theme,
+                    "web_search": self.web_search,
+                    "echo_suppress": self.echo_suppress,
+                    "gmail_address": self.gmail_address,
+                    "gmail_app_password": self.gmail_app_password,
+                    "use_google": self.use_google,
                 }, f, ensure_ascii=False, indent=2)
         except Exception:
             pass  # שמירה היא נחמדה-אם-אפשר, לא קריטית
@@ -237,6 +297,11 @@ class Settings:
                 output_device=data.get("output_device"),
                 system_instruction=data.get("system_instruction", DEFAULT_INSTRUCTION),
                 theme=data.get("theme", DEFAULT_THEME),
+                web_search=data.get("web_search", False),
+                echo_suppress=data.get("echo_suppress", True),
+                gmail_address=data.get("gmail_address", ""),
+                gmail_app_password=data.get("gmail_app_password", ""),
+                use_google=data.get("use_google", True),
             )
         except Exception:
             return cls()  # ברירות מחדל אם אין קובץ / שגיאה

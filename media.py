@@ -134,6 +134,15 @@ class ScreenCapturer:
     def grab_qimage(self) -> QImage:
         return _pil_to_qimage(self._grab_pil())
 
+    def grab(self, want_jpeg: bool = True):
+        """לכידה אחת → (QImage, JPEG). חוסך לכידה כפולה בכל טיק."""
+        img = self._grab_pil()
+        if img is None:
+            return None, None
+        qimg = _pil_to_qimage(img)          # לפני ה-JPEG (thumbnail משנה את img)
+        jpeg = _pil_to_jpeg(img) if want_jpeg else None
+        return qimg, jpeg
+
     def close(self):
         try:
             self._sct.close()
@@ -193,6 +202,15 @@ class CameraCapturer:
     def grab_qimage(self) -> QImage | None:
         img = self._grab_pil()
         return _pil_to_qimage(img) if img else None
+
+    def grab(self, want_jpeg: bool = True):
+        """לכידה אחת → (QImage, JPEG). קריאת פריים אחת בלבד לכל טיק."""
+        img = self._grab_pil()
+        if img is None:
+            return None, None
+        qimg = _pil_to_qimage(img)          # לפני ה-JPEG (thumbnail משנה את img)
+        jpeg = _pil_to_jpeg(img) if want_jpeg else None
+        return qimg, jpeg
 
     def close(self):
         try:

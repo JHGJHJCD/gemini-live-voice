@@ -12,26 +12,33 @@
 - **פייתון עם התלויות: `C:\Users\יהודה\AppData\Local\Programs\Python\Python313\python.exe`** (3.13).
   ⚠️ Python312 ו-`python` שב-PATH **חסרים** את התלויות (truststore/PyQt6/sounddevice) — אל תשתמש בהם להרצה.
 - הרצה: `python voice_app.py` (או קובץ `הפעל_שיחה_קולית.bat`).
-- דרוש מפתח API: קובץ `api_key.txt` בשורש, או משתנה סביבה `GEMINI_API_KEY`.
+- **מפתח API:** באפליקציה, פתח ⚙️ **הגדרות** → **מפתח API** והדבק את המפתח (יישמר ל-`api_key.txt`).
+  חלופות: קובץ `api_key.txt` בשורש, או משתנה סביבה `GEMINI_API_KEY`.
 - בדיקת בוט ללא GUI: `QT_QPA_PLATFORM=offscreen` + בנייה של `VoiceApp(api_key="dummy")`.
 
 ## מפת קבצים (כל הקוד — 6 קבצים)
 | קובץ | תפקיד |
 |------|--------|
 | `voice_app.py` | GUI ראשי (PyQt6 + qt-material), RTL, כל הדיאלוגים והכפתורים |
-| `voice_engine.py` | מנוע Gemini Live (WebSocket, אודיו דו-כיווני 16k/24k, VAD) |
-| `media.py` | לכידת מסך/חלון (`mss`) ומצלמה (`opencv`) |
-| `config.py` | קולות, personas, themes, התקנים, `Settings`, `APP_VERSION`, `GITHUB_REPO` |
+| `voice_engine.py` | מנוע Gemini Live (WebSocket, אודיו 16k/24k, VAD, מניעת-הד חצי-דופלקס, כלים: Google Search + `send_email` דרך SMTP) |
+| `media.py` | לכידת מסך/חלון (`mss`) ומצלמה (`opencv`) — `grab()` לכידה אחת→(QImage,JPEG) |
+| `config.py` | קולות (עם `emoji`), personas, themes, התקנים, `Settings` (+`web_search`/`echo_suppress`/`gmail_*`), אנשי קשר (`contacts.json` — `load/save_contacts`, `contacts_from/to_text`), `APP_VERSION`, `GITHUB_REPO` |
+| `google_apis.py` | חיבור OAuth לחשבון Google + כלים ל-Gemini: אנשי קשר (People), Gmail (שליחה/קריאה), יומן (Calendar), משימות (Tasks). `credentials.json`→`google_token.json` |
 | `updater.py` | עדכון תוכנה מ-GitHub Releases (בדיקה/הורדה/התקנה + גיבוי) |
 | `app.py` | גרסת טקסט/צ'אט ישנה (לא ה-GUI הקולי) |
+
+**כלים (function calling):** כשחשבון Google מחובר (`Settings.use_google` + token תקין) המנוע רושם את כלי `google_apis.tool_declarations()` ומנתב אליהם דרך `execute_tool`; אחרת נופל למסלול SMTP הישן (`gmail_app_password` + `contacts.json`). ההרצה של כלים חוסמים רצה ב-`run_in_executor`. סודות Google ב-gitignore.
 
 ## בנייה להפצה (exe)
 - כלי: PyInstaller (מותקן ב-Python313). פקודה:
   ```
   python -m PyInstaller --noconfirm --clean --onefile --windowed --name GeminiVoice \
-    --collect-all qt_material --collect-all sounddevice --collect-submodules google.genai voice_app.py
+    --collect-all qt_material --collect-all sounddevice --collect-submodules google.genai \
+    --collect-all googleapiclient --collect-all google_auth_oauthlib voice_app.py
   ```
-- תוצר: `dist/GeminiVoice.exe` (~104MB, onefile windowed). `build/ dist/ *.spec` ב-gitignore.
+  (הדגלים של googleapiclient/google_auth_oauthlib דרושים לחיבור Google ב-exe.)
+- תוצר: `dist/GeminiVoice.exe` (~108MB, onefile windowed). `build/ dist/ *.spec` ב-gitignore.
+- **ממשק מותאם מסך מגע:** כפתורים/פונטים/רשימות מוגדלים לנגיעה (icon 62px, כפתור ראשי 84px, סרגל גלילה 20px).
 - **frozen-aware:** `app_dir()` ב-`voice_app.py` וב-`config.py` — ב-exe מחזיר את תיקיית ה-exe
   (לא `_MEIPASS`), כדי ש-`api_key.txt`/`settings.json` יימצאו/יישמרו ליד ה-exe.
 - **עדכון ב-exe:** אי אפשר להחליף `.py` בקובץ קפוא — `_on_update_found` פותח את דף ההורדה

@@ -40,7 +40,7 @@ from PyQt6.QtGui import QFont, QPixmap, QShortcut, QKeySequence
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QLabel, QPushButton, QTextEdit, QPlainTextEdit, QMessageBox, QDialog,
-    QComboBox, QFormLayout, QDialogButtonBox, QFrame,
+    QComboBox, QFormLayout, QDialogButtonBox, QFrame, QLineEdit,
 )
 
 from qt_material import apply_stylesheet
@@ -92,6 +92,13 @@ class EngineSignals(QObject):
     user_text = pyqtSignal(str)
     bot_text = pyqtSignal(str)
     error = pyqtSignal(str)
+    tool = pyqtSignal(str)
+
+
+# גשר signals לחיבור Google - מ-thread האישור ל-GUI
+class GoogleSignals(QObject):
+    done = pyqtSignal(str)     # חובר (arg = כתובת החשבון)
+    failed = pyqtSignal(str)   # שגיאה
 
 
 # גשר signals לעדכון תוכנה - מ-thread הרשת ל-GUI
@@ -170,11 +177,11 @@ class InstructionDialog(QDialog):
         save.setText("שמור")
         save.setStyleSheet(
             f"background: {Palette.ACCENT}; color: #00282e; font-weight: bold; "
-            f"padding: 8px 22px; border-radius: 8px;"
+            f"font-size: 15px; padding: 14px 32px; border-radius: 10px;"
         )
         cancel = buttons.button(QDialogButtonBox.StandardButton.Cancel)
         cancel.setText("ביטול")
-        cancel.setStyleSheet(f"color: {Palette.TEXT}; padding: 8px 18px;")
+        cancel.setStyleSheet(f"color: {Palette.TEXT}; font-size: 15px; padding: 14px 26px;")
         buttons.accepted.connect(self._save)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
@@ -183,14 +190,16 @@ class InstructionDialog(QDialog):
         return f"""
             QComboBox {{
                 background: {Palette.CARD}; color: {Palette.TEXT};
-                border: 1px solid {Palette.CARD_BORDER}; border-radius: 8px;
-                padding: 8px 12px; min-height: 22px;
+                border: 1px solid {Palette.CARD_BORDER}; border-radius: 10px;
+                padding: 14px 16px; min-height: 34px; font-size: 15px;
             }}
             QComboBox:hover {{ border-color: {Palette.ACCENT}; }}
+            QComboBox::drop-down {{ width: 40px; border: none; }}
             QComboBox QAbstractItemView {{
                 background: {Palette.CARD}; color: {Palette.TEXT};
                 selection-background-color: {Palette.ACCENT_DARK};
             }}
+            QComboBox QAbstractItemView::item {{ min-height: 44px; padding: 4px 10px; }}
         """
 
     def _on_persona(self, idx: int):
@@ -223,14 +232,16 @@ class SettingsDialog(QDialog):
         return f"""
             QComboBox {{
                 background: {Palette.CARD}; color: {Palette.TEXT};
-                border: 1px solid {Palette.CARD_BORDER}; border-radius: 8px;
-                padding: 8px 12px; min-height: 22px;
+                border: 1px solid {Palette.CARD_BORDER}; border-radius: 10px;
+                padding: 14px 16px; min-height: 34px; font-size: 15px;
             }}
             QComboBox:hover {{ border-color: {Palette.ACCENT}; }}
+            QComboBox::drop-down {{ width: 40px; border: none; }}
             QComboBox QAbstractItemView {{
                 background: {Palette.CARD}; color: {Palette.TEXT};
                 selection-background-color: {Palette.ACCENT_DARK};
             }}
+            QComboBox QAbstractItemView::item {{ min-height: 44px; padding: 4px 10px; }}
         """
 
     def _build_ui(self):
@@ -257,8 +268,8 @@ class SettingsDialog(QDialog):
         # קול
         self.voice_combo = QComboBox()
         for v in config.VOICES:
-            icon = "♀" if v.gender == "f" else "♂"
-            self.voice_combo.addItem(f"{icon}  {v.hebrew_name} — {v.description}",
+            g = "♀" if v.gender == "f" else "♂"
+            self.voice_combo.addItem(f"{v.emoji}  {v.hebrew_name} {g} — {v.description}",
                                      v.api_name)
         i = self.voice_combo.findData(self.settings.voice_api)
         if i >= 0:
@@ -292,6 +303,110 @@ class SettingsDialog(QDialog):
             self.theme_combo.setCurrentIndex(i)
         add_row("ערכת צבעים:", self.theme_combo)
 
+        # מפתח API
+        self.apikey_edit = QLineEdit()
+        self.apikey_edit.setEchoMode(QLineEdit.EchoMode.Password)
+        self.apikey_edit.setPlaceholderText("הדבק כאן מפתח Gemini API")
+        self.apikey_edit.setText(get_api_key())
+        self.apikey_edit.setStyleSheet(
+            f"QLineEdit {{ background: {Palette.CARD}; color: {Palette.TEXT};"
+            f" border: 1px solid {Palette.CARD_BORDER}; border-radius: 10px;"
+            f" padding: 14px 16px; min-height: 34px; font-size: 15px; }}"
+            f"QLineEdit:focus {{ border-color: {Palette.ACCENT}; }}"
+        )
+        show_key = QPushButton("👁")
+        show_key.setCheckable(True)
+        show_key.setFixedWidth(56)
+        show_key.setStyleSheet(
+            f"QPushButton {{ background: {Palette.CARD}; color: {Palette.TEXT};"
+            f" border: 1px solid {Palette.CARD_BORDER}; border-radius: 10px;"
+            f" font-size: 18px; min-height: 34px; }}"
+            f"QPushButton:checked {{ border-color: {Palette.ACCENT}; }}"
+        )
+        show_key.toggled.connect(
+            lambda on: self.apikey_edit.setEchoMode(
+                QLineEdit.EchoMode.Normal if on else QLineEdit.EchoMode.Password
+            )
+        )
+        key_row = QHBoxLayout()
+        key_row.setSpacing(8)
+        key_row.addWidget(self.apikey_edit, 1)
+        key_row.addWidget(show_key)
+        key_lbl = QLabel("מפתח API:")
+        key_lbl.setStyleSheet(label_style)
+        form.addRow(key_lbl, key_row)
+
+        edit_style = (
+            f"QLineEdit {{ background: {Palette.CARD}; color: {Palette.TEXT};"
+            f" border: 1px solid {Palette.CARD_BORDER}; border-radius: 10px;"
+            f" padding: 14px 16px; min-height: 34px; font-size: 15px; }}"
+            f"QLineEdit:focus {{ border-color: {Palette.ACCENT}; }}"
+        )
+
+        # Gmail — לשליחת אימיילים בפקודה קולית
+        self.gmail_edit = QLineEdit()
+        self.gmail_edit.setPlaceholderText("your@gmail.com")
+        self.gmail_edit.setText(self.settings.gmail_address)
+        self.gmail_edit.setStyleSheet(edit_style)
+        gmail_lbl = QLabel("כתובת Gmail:")
+        gmail_lbl.setStyleSheet(label_style)
+        form.addRow(gmail_lbl, self.gmail_edit)
+
+        self.gmailpw_edit = QLineEdit()
+        self.gmailpw_edit.setEchoMode(QLineEdit.EchoMode.Password)
+        self.gmailpw_edit.setPlaceholderText("סיסמת אפליקציה (16 תווים)")
+        self.gmailpw_edit.setText(self.settings.gmail_app_password)
+        self.gmailpw_edit.setStyleSheet(edit_style)
+        gmailpw_lbl = QLabel("סיסמת אפליקציה:")
+        gmailpw_lbl.setStyleSheet(label_style)
+        form.addRow(gmailpw_lbl, self.gmailpw_edit)
+
+        # אנשי קשר — שורה לכל איש קשר בפורמט "שם = כתובת"
+        self.contacts_edit = QPlainTextEdit()
+        self.contacts_edit.setPlaceholderText("אבא = dad@gmail.com\nרעיה = raaya@example.com")
+        self.contacts_edit.setPlainText(config.contacts_to_text(config.load_contacts()))
+        self.contacts_edit.setFixedHeight(120)
+        self.contacts_edit.setStyleSheet(
+            f"QPlainTextEdit {{ background: {Palette.CARD}; color: {Palette.TEXT};"
+            f" border: 1px solid {Palette.CARD_BORDER}; border-radius: 10px;"
+            f" padding: 10px; font-size: 14px; }}"
+            f"QPlainTextEdit:focus {{ border-color: {Palette.ACCENT}; }}"
+        )
+        contacts_lbl = QLabel("אנשי קשר (ידני):")
+        contacts_lbl.setStyleSheet(label_style)
+        form.addRow(contacts_lbl, self.contacts_edit)
+
+        # --- חיבור לחשבון Google (אנשי קשר, Gmail, יומן, משימות) ---
+        self.google_status = QLabel()
+        self.google_status.setWordWrap(True)
+        self.google_status.setStyleSheet(f"color: {Palette.TEXT_MUTED}; font-size: 12px;")
+        self.google_btn = QPushButton()
+        self.google_btn.setMinimumHeight(48)
+        self.google_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.google_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.google_btn.setStyleSheet(
+            f"QPushButton {{ background: {Palette.CARD}; color: {Palette.TEXT};"
+            f" border: 1px solid {Palette.CARD_BORDER}; border-radius: 10px;"
+            f" font-size: 15px; padding: 10px 16px; }}"
+            f"QPushButton:hover {{ border-color: {Palette.ACCENT}; }}"
+        )
+        self.google_btn.clicked.connect(self._on_google_btn)
+        gbox = QVBoxLayout()
+        gbox.setSpacing(6)
+        gbox.addWidget(self.google_btn)
+        gbox.addWidget(self.google_status)
+        gwrap = QWidget()
+        gwrap.setLayout(gbox)
+        gsec_lbl = QLabel("חשבון Google:")
+        gsec_lbl.setStyleSheet(label_style)
+        form.addRow(gsec_lbl, gwrap)
+
+        self._google_signals = GoogleSignals()
+        self._google_signals.done.connect(self._on_google_done)
+        self._google_signals.failed.connect(self._on_google_failed)
+        self._google_busy = False
+        self._refresh_google_status()
+
         layout.addLayout(form)
 
         note = QLabel("הקול וההתקנים יחולו בשיחה הבאה. "
@@ -308,21 +423,101 @@ class SettingsDialog(QDialog):
         save.setText("שמור")
         save.setStyleSheet(
             f"background: {Palette.ACCENT}; color: #00282e; font-weight: bold; "
-            f"padding: 8px 22px; border-radius: 8px;"
+            f"font-size: 15px; padding: 14px 32px; border-radius: 10px;"
         )
         cancel = buttons.button(QDialogButtonBox.StandardButton.Cancel)
         cancel.setText("ביטול")
-        cancel.setStyleSheet(f"color: {Palette.TEXT}; padding: 8px 18px;")
+        cancel.setStyleSheet(f"color: {Palette.TEXT}; font-size: 15px; padding: 14px 26px;")
         buttons.accepted.connect(self._save)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
+
+    # --- חיבור Google ---
+    def _refresh_google_status(self):
+        try:
+            import google_apis
+        except Exception:
+            self.google_btn.setText("חיבור Google לא זמין")
+            self.google_btn.setEnabled(False)
+            self.google_status.setText("חסרות ספריות Google.")
+            return
+        if google_apis.is_connected():
+            email = google_apis.account_email() or ""
+            self.google_btn.setText("🔌  התנתק מ-Google")
+            self.google_status.setText(
+                f"מחובר: {email}\nזמין: אנשי קשר · Gmail · יומן · משימות")
+        else:
+            self.google_btn.setText("🔗  התחבר ל-Google")
+            if google_apis.client_file():
+                self.google_status.setText("לחץ כדי לאשר גישה — ייפתח דפדפן פעם אחת.")
+            else:
+                self.google_status.setText(
+                    "שים קובץ credentials.json (OAuth 'Desktop app') ליד התוכנה, "
+                    "ואז לחץ להתחבר.")
+
+    def _on_google_btn(self):
+        if self._google_busy:
+            return
+        try:
+            import google_apis
+        except Exception:
+            return
+        if google_apis.is_connected():
+            google_apis.disconnect()
+            self._refresh_google_status()
+            return
+        if not google_apis.client_file():
+            QMessageBox.information(
+                self, "חיבור לחשבון Google",
+                "כדי לחבר את החשבון פעם אחת:\n\n"
+                "1. היכנס ל-console.cloud.google.com וצור פרויקט (חינם).\n"
+                "2. הפעל את ה-APIs: People, Gmail, Calendar, Tasks.\n"
+                "3. במסך OAuth consent הוסף את עצמך כ-Test user.\n"
+                "4. צור Credentials → OAuth client ID → סוג 'Desktop app'.\n"
+                "5. הורד את הקובץ, שנה שם ל-credentials.json ושים ליד התוכנה.\n\n"
+                "אחר כך חזור לכאן ולחץ 'התחבר ל-Google'.",
+            )
+            return
+        self._google_busy = True
+        self.google_btn.setEnabled(False)
+        self.google_status.setText("ממתין לאישור בדפדפן…")
+
+        def work():
+            try:
+                email = google_apis.connect()
+                self._google_signals.done.emit(email)
+            except Exception as e:
+                self._google_signals.failed.emit(str(e))
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _on_google_done(self, email: str):
+        self._google_busy = False
+        self.google_btn.setEnabled(True)
+        self.settings.use_google = True
+        self._refresh_google_status()
+        QMessageBox.information(self, "חובר בהצלחה",
+                                f"החשבון {email} חובר.\nGemini יכול עכשיו לגשת "
+                                "לאנשי הקשר, Gmail, היומן והמשימות שלך.")
+
+    def _on_google_failed(self, message: str):
+        self._google_busy = False
+        self.google_btn.setEnabled(True)
+        self._refresh_google_status()
+        QMessageBox.warning(self, "חיבור Google נכשל", message)
 
     def _save(self):
         self.settings.voice_api = self.voice_combo.currentData()
         self.settings.input_device = self.input_combo.currentData()
         self.settings.output_device = self.output_combo.currentData()
         self.settings.theme = self.theme_combo.currentData()
+        self.settings.gmail_address = self.gmail_edit.text().strip()
+        self.settings.gmail_app_password = self.gmailpw_edit.text().strip()
         self.settings.save()
+        config.save_contacts(config.contacts_from_text(self.contacts_edit.toPlainText()))
+        key = self.apikey_edit.text().strip()
+        if key:
+            save_api_key(key)
         self.accept()
 
 
@@ -335,6 +530,7 @@ class VoiceApp(QMainWindow):
         self.api_key = api_key
         self.engine: VoiceEngine | None = None
         self.settings = config.Settings.load()
+        self.contacts = config.load_contacts()   # {שם: כתובת מייל}
 
         # מצב וידאו
         self.capturer = None              # ScreenCapturer / CameraCapturer / None
@@ -349,6 +545,9 @@ class VoiceApp(QMainWindow):
         self.signals.user_text.connect(self._on_user_text)
         self.signals.bot_text.connect(self._on_bot_text)
         self.signals.error.connect(self._on_error)
+        self.signals.tool.connect(self._on_tool)
+
+        self._video_send_ctr = 0   # מונה טיקים לוויסות שליחת וידאו ל-Gemini
 
         # גשר signals לעדכון תוכנה
         self.update_signals = UpdateSignals()
@@ -402,7 +601,7 @@ class VoiceApp(QMainWindow):
         title.setStyleSheet(f"color: {Palette.TEXT};")
         title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         subtitle = QLabel(f"מבוסס Gemini · עברית · גרסה {config.APP_VERSION}")
-        subtitle.setFont(QFont("Segoe UI", 10))
+        subtitle.setFont(QFont("Segoe UI", 12))
         subtitle.setStyleSheet(f"color: {Palette.ACCENT};")
         subtitle.setAlignment(Qt.AlignmentFlag.AlignCenter)
         title_box.addWidget(title)
@@ -419,7 +618,7 @@ class VoiceApp(QMainWindow):
         title_row.addWidget(left_wrap)
         title_row.addLayout(title_box, stretch=1)
         spacer = QWidget()
-        spacer.setFixedSize(154, 46)
+        spacer.setFixedSize(202, 62)
         title_row.addWidget(spacer)
         root.addLayout(title_row)
 
@@ -443,6 +642,38 @@ class VoiceApp(QMainWindow):
         sl.addStretch()
         root.addWidget(status_card)
 
+        # ====== בורר קול על מסך השיחה (סמלון + החלפה גם באמצע שיחה) ======
+        voice_row = QHBoxLayout()
+        voice_row.setSpacing(8)
+        vlbl = QLabel("קול:")
+        vlbl.setFont(QFont("Segoe UI", 13))
+        vlbl.setStyleSheet(f"color: {Palette.TEXT_MUTED};")
+        self.voice_bar = QComboBox()
+        self.voice_bar.setFont(QFont("Segoe UI", 15))
+        self.voice_bar.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.voice_bar.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.voice_bar.setStyleSheet(f"""
+            QComboBox {{ background: {Palette.CARD}; color: {Palette.TEXT};
+                         border: 1px solid {Palette.CARD_BORDER};
+                         border-radius: 12px; padding: 12px 16px;
+                         min-height: 30px; font-size: 16px; }}
+            QComboBox:hover {{ border-color: {Palette.ACCENT}; }}
+            QComboBox::drop-down {{ width: 40px; border: none; }}
+            QComboBox QAbstractItemView {{ background: {Palette.CARD};
+                         color: {Palette.TEXT};
+                         selection-background-color: {Palette.ACCENT_DARK}; }}
+            QComboBox QAbstractItemView::item {{ min-height: 44px; padding: 4px 10px; }}
+        """)
+        for v in config.VOICES:
+            self.voice_bar.addItem(f"{v.emoji}  {v.hebrew_name}", v.api_name)
+        i = self.voice_bar.findData(self.settings.voice_api)
+        if i >= 0:
+            self.voice_bar.setCurrentIndex(i)
+        self.voice_bar.currentIndexChanged.connect(self._on_voice_bar_changed)
+        voice_row.addWidget(vlbl)
+        voice_row.addWidget(self.voice_bar, 1)
+        root.addLayout(voice_row)
+
         # ====== תצוגה מקדימה של הווידאו (מוסתרת עד הפעלה) ======
         self.preview = QLabel()
         self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -462,9 +693,9 @@ class VoiceApp(QMainWindow):
             QTextEdit {{ background: {Palette.CARD}; color: {Palette.TEXT};
                          border: 1px solid {Palette.CARD_BORDER};
                          border-radius: 14px; padding: 16px; }}
-            QScrollBar:vertical {{ background: transparent; width: 10px; margin: 4px; }}
+            QScrollBar:vertical {{ background: transparent; width: 20px; margin: 4px; }}
             QScrollBar::handle:vertical {{ background: {Palette.CARD_BORDER};
-                         border-radius: 5px; min-height: 30px; }}
+                         border-radius: 10px; min-height: 50px; }}
             QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
         """)
         self._show_placeholder()
@@ -479,9 +710,13 @@ class VoiceApp(QMainWindow):
         self.screen_btn.clicked.connect(lambda: self._toggle_video("screen"))
         self.cam_btn = self._toggle_button("📷  מצלמה", "שיתוף מצלמה עם Gemini")
         self.cam_btn.clicked.connect(lambda: self._toggle_video("camera"))
+        self.web_btn = self._toggle_button("🌐  חיפוש", "חיפוש באינטרנט (Google) בזמן שיחה")
+        self.web_btn.setChecked(self.settings.web_search)
+        self.web_btn.clicked.connect(self._toggle_web)
         media_bar.addWidget(self.mute_btn)
         media_bar.addWidget(self.screen_btn)
         media_bar.addWidget(self.cam_btn)
+        media_bar.addWidget(self.web_btn)
         root.addLayout(media_bar)
 
         # בורר מקור וידאו (מוסתר עד שמפעילים מסך/מצלמה)
@@ -489,10 +724,13 @@ class VoiceApp(QMainWindow):
         self.source_combo.setStyleSheet(f"""
             QComboBox {{ background: {Palette.CARD}; color: {Palette.TEXT};
                          border: 1px solid {Palette.CARD_BORDER};
-                         border-radius: 8px; padding: 7px 12px; }}
+                         border-radius: 10px; padding: 14px 16px;
+                         min-height: 34px; font-size: 15px; }}
+            QComboBox::drop-down {{ width: 40px; border: none; }}
             QComboBox QAbstractItemView {{ background: {Palette.CARD};
                          color: {Palette.TEXT};
                          selection-background-color: {Palette.ACCENT_DARK}; }}
+            QComboBox QAbstractItemView::item {{ min-height: 44px; padding: 4px 10px; }}
         """)
         self.source_combo.currentIndexChanged.connect(self._on_source_changed)
         self.source_combo.hide()
@@ -500,17 +738,17 @@ class VoiceApp(QMainWindow):
 
         # ====== הכפתור הראשי ======
         self.main_btn = QPushButton()
-        self.main_btn.setFont(QFont("Segoe UI", 17, QFont.Weight.Bold))
+        self.main_btn.setFont(QFont("Segoe UI", 21, QFont.Weight.Bold))
         self.main_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.main_btn.setMinimumHeight(62)
+        self.main_btn.setMinimumHeight(84)
         # לא ממוקד - כדי שמקש רווח לא יפעיל אותו פעמיים (יש קיצור נפרד)
         self.main_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self._style_start_button()
         self.main_btn.clicked.connect(self.toggle_conversation)
         root.addWidget(self.main_btn)
 
-        hint = QLabel("מקש רווח להתחלה/עצירה · אפשר להפריע ל-Gemini באמצע")
-        hint.setFont(QFont("Segoe UI", 10))
+        hint = QLabel("לחץ על הכפתור כדי להתחיל · אפשר להפריע ל-Gemini באמצע בדיבור")
+        hint.setFont(QFont("Segoe UI", 12))
         hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
         hint.setStyleSheet(f"color: {Palette.TEXT_MUTED};")
         root.addWidget(hint)
@@ -522,33 +760,35 @@ class VoiceApp(QMainWindow):
     # ------------------------------------------------------------------ #
     def _icon_button(self, text: str, tip: str) -> QPushButton:
         btn = QPushButton(text)
-        btn.setFont(QFont("Segoe UI", 16))
-        btn.setFixedSize(46, 46)
+        btn.setFont(QFont("Segoe UI", 20))
+        btn.setFixedSize(62, 62)
         btn.setCursor(Qt.CursorShape.PointingHandCursor)
         btn.setToolTip(tip)
         btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         btn.setStyleSheet(f"""
             QPushButton {{ background: {Palette.CARD}; color: {Palette.TEXT};
                            border: 1px solid {Palette.CARD_BORDER};
-                           border-radius: 23px; }}
+                           border-radius: 31px; }}
             QPushButton:hover {{ background: {Palette.CARD_BORDER};
                                  border-color: {Palette.ACCENT}; }}
+            QPushButton:pressed {{ background: {Palette.ACCENT_DARK}; }}
         """)
         return btn
 
     def _toggle_button(self, text: str, tip: str) -> QPushButton:
         btn = QPushButton(text)
         btn.setCheckable(True)
-        btn.setFont(QFont("Segoe UI", 11, QFont.Weight.Medium))
-        btn.setMinimumHeight(42)
+        btn.setFont(QFont("Segoe UI", 15, QFont.Weight.Medium))
+        btn.setMinimumHeight(60)
         btn.setCursor(Qt.CursorShape.PointingHandCursor)
         btn.setToolTip(tip)
         btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         btn.setStyleSheet(f"""
             QPushButton {{ background: {Palette.CARD}; color: {Palette.TEXT};
                            border: 1px solid {Palette.CARD_BORDER};
-                           border-radius: 10px; padding: 6px 10px; }}
+                           border-radius: 14px; padding: 10px 16px; }}
             QPushButton:hover {{ border-color: {Palette.ACCENT}; }}
+            QPushButton:pressed {{ background: {Palette.ACCENT_DARK}; color: #fff; }}
             QPushButton:checked {{ background: {Palette.ACCENT_DARK};
                                    border-color: {Palette.ACCENT}; color: #fff; }}
             QPushButton:disabled {{ color: {Palette.TEXT_MUTED}; }}
@@ -578,9 +818,14 @@ class VoiceApp(QMainWindow):
     # ------------------------------------------------------------------ #
     def open_settings(self):
         if SettingsDialog(self.settings, self).exec():
-            if self.engine and self.engine.is_running():
-                v = config.get_voice_by_api(self.settings.voice_api)
-                self.status_label.setText(f"הקול ישתנה ל{v.hebrew_name} בשיחה הבאה")
+            self.api_key = get_api_key()  # מפתח API עשוי להשתנות בהגדרות
+            self.contacts = config.load_contacts()  # אנשי קשר עשויים להשתנות
+            # סנכרון בורר הקול שעל המסך עם הבחירה בהגדרות (בלי להפעיל מחדש)
+            i = self.voice_bar.findData(self.settings.voice_api)
+            if i >= 0 and i != self.voice_bar.currentIndex():
+                self.voice_bar.blockSignals(True)
+                self.voice_bar.setCurrentIndex(i)
+                self.voice_bar.blockSignals(False)
 
     def open_instruction(self):
         if InstructionDialog(self.settings, self).exec():
@@ -711,23 +956,62 @@ class VoiceApp(QMainWindow):
         else:
             self._start_conversation()
 
-    def _start_conversation(self):
-        self._turns = []
-        self.transcript.clear()
-        self.engine = VoiceEngine(
+    def _build_engine(self) -> VoiceEngine:
+        """יוצר מנוע חדש עם ההגדרות הנוכחיות (משמש להתחלה ולהחלפת קול)."""
+        return VoiceEngine(
             api_key=self.api_key,
             voice_name=self.settings.voice_api,
             input_device=self.settings.input_device,
             output_device=self.settings.output_device,
             system_instruction=self.settings.system_instruction,
+            web_search=self.settings.web_search,
+            echo_suppress=self.settings.echo_suppress,
+            gmail_address=self.settings.gmail_address,
+            gmail_app_password=self.settings.gmail_app_password,
+            contacts=self.contacts,
+            google_enabled=self.settings.use_google,
             on_status=self.signals.status.emit,
             on_user_text=self.signals.user_text.emit,
             on_bot_text=self.signals.bot_text.emit,
             on_error=self.signals.error.emit,
+            on_tool=self.signals.tool.emit,
         )
+
+    def _start_conversation(self):
+        self._turns = []
+        self.transcript.clear()
+        self.engine = self._build_engine()
         self.engine.start()
         self._style_stop_button()
         self._update_media_enabled(True)
+
+    def _restart_engine(self):
+        """מפעיל מחדש את המנוע (להחלת קול/חיפוש חדשים באמצע שיחה) בלי לאבד תמלול."""
+        if not (self.engine and self.engine.is_running()):
+            return
+        was_muted = self.mute_btn.isChecked()
+        self.engine.stop()
+        self.engine = self._build_engine()
+        self.engine.start()
+        if was_muted:
+            self.engine.set_muted(True)
+
+    def _on_voice_bar_changed(self, idx: int):
+        api = self.voice_bar.currentData()
+        if not api or api == self.settings.voice_api:
+            return
+        self.settings.voice_api = api
+        self.settings.save()
+        v = config.get_voice_by_api(api)
+        if self.engine and self.engine.is_running():
+            self.status_label.setText(f"מחליף קול ל{v.emoji} {v.hebrew_name}…")
+            self._restart_engine()
+
+    def _toggle_web(self):
+        self.settings.web_search = self.web_btn.isChecked()
+        self.settings.save()
+        if self.engine and self.engine.is_running():
+            self._restart_engine()
 
     def _stop_conversation(self):
         self._stop_video()
@@ -820,15 +1104,23 @@ class VoiceApp(QMainWindow):
             return
         self.preview.show()
         self.preview.setText("טוען תצוגה…")
+        self._video_send_ctr = 0
+        # מצלמה: תצוגה חלקה ~15fps. מסך: פריים לשנייה מספיק.
+        self.video_timer.setInterval(66 if self.video_mode == "camera" else 1000)
         self.video_timer.start()
 
     def _tick_video(self):
-        """נקרא כל שנייה: לוכד פריים, מציג תצוגה, ושולח ל-Gemini."""
+        """לוכד פריים, מציג תצוגה חלקה, ושולח ל-Gemini בקצב חסכוני (~1fps)."""
         if not self.capturer:
             return
+        # מצלמה: תצוגה כל טיק (~15fps), שליחה ל-Gemini רק אחת ל-15 טיקים.
+        if self.video_mode == "camera":
+            self._video_send_ctr += 1
+            want_jpeg = (self._video_send_ctr % 15 == 0)
+        else:
+            want_jpeg = True
         try:
-            qimg = self.capturer.grab_qimage()
-            jpeg = self.capturer.grab_jpeg()
+            qimg, jpeg = self.capturer.grab(want_jpeg=want_jpeg)
         except Exception:
             return
         if qimg:
@@ -888,6 +1180,10 @@ class VoiceApp(QMainWindow):
         self._render_transcript()
         self._stop_conversation()
 
+    def _on_tool(self, message: str):
+        """הודעת פעולת כלי (שליחת אימייל וכד') — מוצגת בשורת הסטטוס."""
+        self.status_label.setText(message)
+
     # ------------------------------------------------------------------ #
     # תצוגת תמלול
     # ------------------------------------------------------------------ #
@@ -940,14 +1236,24 @@ def _lighten(hex_color: str, factor: float = 1.18) -> str:
 
 # ---------------------------------------------------------------------- #
 def get_api_key() -> str:
+    """מפתח ה-API: משתנה סביבה, ואז api_key.txt (נשמר מ⚙️ הגדרות)."""
     key = os.getenv("GEMINI_API_KEY")
     if key:
         return key
     key_file = os.path.join(app_dir(), "api_key.txt")
     if os.path.exists(key_file):
         with open(key_file, encoding="utf-8") as f:
-            return f.read().strip()
+            k = f.read().strip()
+            if k:
+                return k
     return ""
+
+
+def save_api_key(key: str) -> None:
+    """שומר את מפתח ה-API לקובץ api_key.txt ליד ה-exe/הקוד."""
+    key_file = os.path.join(app_dir(), "api_key.txt")
+    with open(key_file, "w", encoding="utf-8") as f:
+        f.write(key.strip())
 
 
 def main():

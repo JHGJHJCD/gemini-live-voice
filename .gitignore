@@ -3,6 +3,13 @@
 api_key.txt
 # הגדרות אישיות (קול, התקנים)
 settings.json
+# אנשי קשר ידניים
+contacts.json
+# חיבור Google — הרשאה וטוקן פרטיים
+credentials.json
+google_client.json
+client_secret*.json
+google_token.json
 
 # ===== גיבויים =====
 backup_*/
