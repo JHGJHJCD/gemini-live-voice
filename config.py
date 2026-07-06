@@ -27,7 +27,7 @@ def app_dir() -> str:
 # גרסה + מאגר GitHub לעדכוני תוכנה
 # ---------------------------------------------------------------------- #
 # הגרסה הנוכחית של האפליקציה. מושווית מול ה-tag של ה-Release האחרון ב-GitHub.
-APP_VERSION = "1.2.0"
+APP_VERSION = "1.2.1"
 
 # מאגר ה-GitHub בפורמט "owner/repo" — משמש לעדכון תוכנה אוטומטי.
 GITHUB_REPO = "JHGJHJCD/gemini-live-voice"

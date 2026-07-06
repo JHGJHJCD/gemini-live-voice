@@ -15,6 +15,7 @@
 - **מפתח API:** באפליקציה, פתח ⚙️ **הגדרות** → **מפתח API** והדבק את המפתח (יישמר ל-`api_key.txt`).
   חלופות: קובץ `api_key.txt` בשורש, או משתנה סביבה `GEMINI_API_KEY`.
 - בדיקת בוט ללא GUI: `QT_QPA_PLATFORM=offscreen` + בנייה של `VoiceApp(api_key="dummy")`.
+- **מפתחות `AQ.`:** Google מחליף את פורמט `AIza` ב-`AQ.` (2026). ה-Live API מאמת אותם רק ב-`google-genai>=2.10`. גרסה ישנה נותנת `1008 ... Expected OAuth 2 access token`. לוודא שה-exe נבנה עם SDK עדכני.
 
 ## מפת קבצים (כל הקוד — 6 קבצים)
 | קובץ | תפקיד |
